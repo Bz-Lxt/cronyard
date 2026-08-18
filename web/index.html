@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>cronyard</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif;margin:0;background:#0b1220;color:#e5eefc}
+header{padding:18px 28px;background:#111b2e;border-bottom:1px solid #243044;display:flex;align-items:center;gap:12px}
+header h1{font-size:18px;margin:0}
+header .pill{font-size:12px;padding:3px 8px;border-radius:999px;background:#1f3358;color:#9fc7ff}
+main{padding:24px 28px;display:grid;gap:18px;max-width:1080px;margin:0 auto}
+.tabs{display:flex;gap:8px}
+.tabs button{background:#152238;color:#cfe1ff;border:1px solid #243044;border-radius:8px;padding:8px 14px;cursor:pointer;font-size:13px}
+.tabs button.active{background:#1f5aa8;border-color:#2b6fd6}
+.card{background:#152238;border:1px solid #243044;border-radius:12px;padding:16px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid #1c2a44}
+th{color:#8aa6cf;font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+td a{color:#7dd3fc;text-decoration:none}
+.muted{color:#7e93b4}
+.err{color:#ff9b9b}
+.ok{color:#9be0a6}
+#view{min-height:120px}
+</style>
+</head>
+<body>
+<header>
+<h1>cronyard 运维页</h1>
+<span class="pill" id="next-pill">--</span>
+<span class="pill"><a href="/health" style="color:#9fc7ff">/health</a></span>
+</header>
+<main>
+<div class="tabs">
+<button data-view="jobs" class="active" onclick="switchView('jobs')">作业列表</button>
+<button data-view="detail" onclick="switchView('detail')">作业详情</button>
+<button data-view="errors" onclick="switchView('errors')">最近错误</button>
+</div>
+<div class="card" id="view">加载中…</div>
+</main>
+<script>
+let currentView='jobs', currentJob='';
+async function api(path){const r=await fetch(path);if(!r.ok)throw new Error(r.status+' '+r.statusText);return r.json();}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+async function refreshJobs(){
+  const jobs=await api('/v1/jobs');
+  const runs=await api('/v1/runs?limit=8').catch(()=>[]);
+  const byJob={};for(const ru of runs){(byJob[ru.job_id]=byJob[ru.job_id]||[]).push(ru);}
+  let rows=jobs.map(j=>`<tr><td><a href="#" onclick="goto('${esc(j.id)}');return false">${esc(j.id).slice(0,10)}</a></td><td>${esc(j.name)}</td><td><code>${esc(j.expr)}</code></td><td>${esc(j.status)}</td><td>${esc(j.next_run)}</td><td>${j.tries}</td></tr>`).join('');
+  if(!rows)rows='<tr><td colspan="6" class="muted">还没有作业，POST /v1/jobs 注册一个</td></tr>';
+  document.getElementById('view').innerHTML=`<table><thead><tr><th>ID</th><th>名称</th><th>表达式</th><th>状态</th><th>下次</th><th>次数</th></tr></thead><tbody>${rows}</tbody></table>`;
+  const s=await api('/v1/stats');document.getElementById('next-pill').textContent='下次 '+(s.next_run||'--');
+}
+async function refreshDetail(){
+  if(!currentJob){document.getElementById('view').innerHTML='<p class="muted">从作业列表选一个查看详情</p>';return;}
+  const j=await api('/v1/jobs/'+currentJob);
+  const hist=await api('/v1/jobs/'+currentJob+'/history?limit=20');
+  let body=`<table><tr><td class="muted">ID</td><td>${esc(j.id)}</td></tr><tr><td class="muted">名称</td><td>${esc(j.name)}</td></tr><tr><td class="muted">表达式</td><td><code>${esc(j.expr)}</code></td></tr><tr><td class="muted">状态</td><td>${esc(j.status)}</td></tr><tr><td class="muted">下次</td><td>${esc(j.next_run)}</td></tr><tr><td class="muted">上次</td><td>${esc(j.last_run)}</td></tr></table>`;
+  body+=`<div style="margin-top:14px"><button onclick="pause('${esc(currentJob)}')">暂停</button> <button onclick="resume('${esc(currentJob)}')">恢复</button></div>`;
+  let rows=hist.map(h=>`<tr><td>${esc(h.started)}</td><td>${esc(h.window)}</td><td class="${h.status==='ok'?'ok':'err'}">${esc(h.status)}</td><td>${esc(h.error)}</td></tr>`).join('');
+  if(!rows)rows='<tr><td colspan="4" class="muted">还没有运行记录</td></tr>';
+  body+=`<h3 style="margin:16px 0 6px">运行记录</h3><table><thead><tr><th>开始</th><th>窗口</th><th>结果</th><th>错误</th></tr></thead><tbody>${rows}</tbody></table>`;
+  document.getElementById('view').innerHTML=body;
+}
+async function refreshErrors(){
+  const fails=await api('/v1/errors?limit=20');
+  let rows=fails.map(f=>`<tr><td><a href="#" onclick="goto('${esc(f.job_id)}');return false">${esc(f.job_id).slice(0,10)}</a></td><td>${esc(f.window)}</td><td>${esc(f.started)}</td><td>${esc(f.error)}</td></tr>`).join('');
+  if(!rows)rows='<tr><td colspan="4" class="muted">最近没有失败</td></tr>';
+  document.getElementById('view').innerHTML='<table><thead><tr><th>作业</th><th>窗口</th><th>开始</th><th>错误</th></tr></thead><tbody>'+rows+'</tbody></table>';
+}
+async function pause(id){await api('/v1/jobs/'+id+'/pause',{method:'POST'});await refreshDetail();}
+async function resume(id){await api('/v1/jobs/'+id+'/resume',{method:'POST'});await refreshDetail();}
+function goto(id){currentJob=id;switchView('detail');}
+function switchView(v){currentView=v;document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('active',b.dataset.view===v));
+  if(v==='jobs')refreshJobs();else if(v==='detail')refreshDetail();else refreshErrors();
+}
+async function tick(){await api('/v1/tick',{method:'POST'});if(currentView==='jobs')refreshJobs();else if(currentView==='detail')refreshDetail();}
+addEventListener('keydown',e=>{if(e.key==='t'){tick();}});
+switchView('jobs');
+setInterval(()=>{if(currentView==='jobs')refreshJobs().catch(()=>{});},4000);
+</script>
+</body>
+</html>
