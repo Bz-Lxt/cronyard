@@ -13,6 +13,7 @@ import (
 func (r *Relay) Stats() types.Summary {
 	r.mu.Lock()
 	snap := r.metric.Snapshot()
+	ticks := r.ticks
 	r.mu.Unlock()
 	ctx := context.Background()
 	jobs, _ := r.db.CountJobs(ctx)
@@ -27,6 +28,7 @@ func (r *Relay) Stats() types.Summary {
 		Runs:    int64(runs),
 		Fired:   snap["fired"],
 		Failed:  snap["failed"],
+		Ticks:   ticks,
 		NextRun: next,
 	}
 }

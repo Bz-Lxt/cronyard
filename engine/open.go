@@ -29,6 +29,7 @@ type Relay struct {
 	metric *metric.Counters
 	events *event.Bus
 	pol    policyish
+	ticks  int64
 }
 
 // policyish is a small seam over the retry policy, kept local so the engine

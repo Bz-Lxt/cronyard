@@ -33,6 +33,9 @@ func (r *Relay) Tick(ctx context.Context, now time.Time) (TickResult, error) {
 	if err := ctx.Err(); err != nil {
 		return TickResult{}, types.ErrCanceled
 	}
+	r.mu.Lock()
+	r.ticks++
+	r.mu.Unlock()
 	if now.IsZero() {
 		now = r.clock.Now()
 	}
