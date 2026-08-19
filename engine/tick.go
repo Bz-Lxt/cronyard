@@ -33,7 +33,9 @@ func (r *Relay) Tick(ctx context.Context, now time.Time) (TickResult, error) {
 	if err := ctx.Err(); err != nil {
 		return TickResult{}, types.ErrCanceled
 	}
-	prev := r.ticks
+	r.mu.Lock()
+	r.ticks++
+	r.mu.Unlock()
 	if now.IsZero() {
 		now = r.clock.Now()
 	}
@@ -56,7 +58,6 @@ func (r *Relay) Tick(ctx context.Context, now time.Time) (TickResult, error) {
 			res.Runs = append(res.Runs, run)
 		}
 	}
-	r.ticks = prev + 1
 	return res, nil
 }
 
